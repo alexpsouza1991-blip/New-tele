@@ -1,46 +1,35 @@
-name: Compilar Telegram APK Completo
+name: Build Telegram WebView APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar código do repositório
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Configurar Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Instalar Gradle CLI
+      - name: Create Android project files
         run: |
-          set -e
-          GRADLE_VERSION="8.5"
-          curl -sSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o gradle.zip
-          unzip -q gradle.zip -d /opt/gradle
-          ln -sf "/opt/gradle/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
-          gradle --version
-
-      - name: Criar estrutura completa do projeto Android
-        run: |
-          set -e
-          mkdir -p app/src/main/java/com/tg/completo
+          rm -rf app settings.gradle.kts build.gradle.kts gradle.properties
+          mkdir -p app/src/main/java/com/tgclient/app
           mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/menu
-
-          cat << 'EOF' > settings.gradle
-          rootProject.name = "TelegramCompleto"
-          include ':app'
-          EOF
+          mkdir -p app/src/main/res/values
 
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8
@@ -48,74 +37,81 @@ jobs:
           android.nonTransitiveRClass=true
           EOF
 
-          cat << 'EOF' > build.gradle
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "TelegramClient"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
           plugins {
-              id 'com.android.application' version '8.2.2' apply false
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
           EOF
 
-          cat << 'EOF' > app/build.gradle
+          cat << 'EOF' > app/build.gradle.kts
           plugins {
-              id 'com.android.application'
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
           }
 
           android {
-              namespace 'com.tg.completo'
-              compileSdk 34
+              namespace = "com.tgclient.app"
+              compileSdk = 34
 
               defaultConfig {
-                  applicationId "com.tg.completo"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  applicationId = "com.tgclient.app"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
               }
 
               buildTypes {
                   release {
-                      minifyEnabled false
-                  }
-                  debug {
-                      minifyEnabled false
+                      isMinifyEnabled = false
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
                   }
               }
 
               compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
               }
           }
 
           dependencies {
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'com.google.android.material:material:1.11.0'
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+              implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+              implementation("androidx.webkit:webkit:1.11.0")
           }
           EOF
 
-          cat << 'EOF' > app/src/main/res/values/strings.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">Telegram</string>
-              <string name="menu_clear_cache">Limpar cache</string>
-              <string name="menu_reload">Recarregar</string>
-              <string name="cache_cleared">Cache limpo com sucesso</string>
-              <string name="download_started">Baixando mídia...</string>
-          </resources>
-          EOF
-
-          cat << 'EOF' > app/src/main/res/menu/main_menu.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <menu xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res/android">
-              <item
-                  android:id="@+id/action_reload"
-                  android:title="@string/menu_reload"
-                  app:showAsAction="never" />
-              <item
-                  android:id="@+id/action_clear_cache"
-                  android:title="@string/menu_clear_cache"
-                  app:showAsAction="never" />
-          </menu>
+          cat << 'EOF' > app/proguard-rules.pro
+          # Add project specific ProGuard rules here.
           EOF
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
@@ -124,265 +120,255 @@ jobs:
 
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
               <application
                   android:allowBackup="true"
                   android:label="@string/app_name"
-                  android:usesCleartextTraffic="true"
-                  android:requestLegacyExternalStorage="true"
-                  android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+                  android:usesCleartextTraffic="true">
 
                   <activity
                       android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
                       android:exported="true"
-                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      android:windowSoftInputMode="adjustResize">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-
               </application>
+
           </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">TG Lite</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/menu/main_menu.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <menu xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto">
+              <item
+                  android:id="@+id/action_reload"
+                  android:title="Recarregar"
+                  app:showAsAction="never" />
+              <item
+                  android:id="@+id/action_clear_cache"
+                  android:title="Limpar cache"
+                  app:showAsAction="never" />
+          </menu>
           EOF
 
           cat << 'EOF' > app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
               android:orientation="vertical">
+
+              <androidx.appcompat.widget.Toolbar
+                  android:id="@+id/toolbar"
+                  android:layout_width="match_parent"
+                  android:layout_height="?attr/actionBarSize"
+                  android:background="#17212B"
+                  app:title="TG Lite"
+                  app:titleTextColor="#FFFFFF" />
 
               <ProgressBar
                   android:id="@+id/progressBar"
                   style="?android:attr/progressBarStyleHorizontal"
                   android:layout_width="match_parent"
-                  android:layout_height="4dp"
+                  android:layout_height="3dp"
                   android:max="100"
+                  android:progress="0"
+                  android:progressTint="#5288C1"
                   android:visibility="gone" />
 
-              <WebView
-                  android:id="@+id/webView"
+              <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                  android:id="@+id/swipeRefresh"
                   android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1" />
+                  android:layout_height="match_parent">
+
+                  <WebView
+                      android:id="@+id/webView"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent" />
+
+              </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
           </LinearLayout>
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/tg/completo/MainActivity.java
-          package com.tg.completo;
+          cat << 'EOF' > app/src/main/java/com/tgclient/app/MainActivity.kt
+          package com.tgclient.app
 
-          import android.app.DownloadManager;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.os.Environment;
-          import android.view.Menu;
-          import android.view.MenuItem;
-          import android.view.View;
-          import android.webkit.DownloadListener;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebResourceError;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import android.widget.ProgressBar;
-          import android.widget.Toast;
-          import androidx.activity.OnBackPressedCallback;
-          import androidx.annotation.NonNull;
-          import androidx.appcompat.app.AppCompatActivity;
-          import java.io.File;
+          import android.Manifest
+          import android.app.DownloadManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Environment
+          import android.util.Base64
+          import android.view.Menu
+          import android.view.MenuItem
+          import android.view.View
+          import android.webkit.CookieManager
+          import android.webkit.DownloadListener
+          import android.webkit.JavascriptInterface
+          import android.webkit.ValueCallback
+          import android.webkit.WebChromeClient
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.ProgressBar
+          import android.widget.Toast
+          import androidx.activity.OnBackPressedCallback
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.appcompat.widget.Toolbar
+          import androidx.core.content.ContextCompat
+          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+          import java.io.File
+          import java.io.FileOutputStream
 
-          public class MainActivity extends AppCompatActivity {
+          class MainActivity : AppCompatActivity() {
 
-              private WebView webView;
-              private ProgressBar progressBar;
-              private ValueCallback<Uri[]> filePathCallback;
-              private static final int FILE_CHOOSER_CODE = 202;
-              private static final String TELEGRAM_URL = "https://web.telegram.org/k/";
+              private lateinit var webView: WebView
+              private lateinit var progressBar: ProgressBar
+              private lateinit var swipeRefresh: SwipeRefreshLayout
+              private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
 
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  setContentView(R.layout.activity_main);
+              private val targetUrl = "https://web.telegram.org/k/"
 
-                  webView = findViewById(R.id.webView);
-                  progressBar = findViewById(R.id.progressBar);
-
-                  WebSettings settings = webView.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setDatabaseEnabled(true);
-                  settings.setAllowFileAccess(true);
-                  settings.setAllowContentAccess(true);
-                  settings.setMediaPlaybackRequiresUserGesture(false);
-                  settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-
-                  webView.setWebViewClient(new WebViewClient() {
-                      @Override
-                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                          String url = request.getUrl().toString();
-                          if (url.contains("telegram.org") || url.contains("t.me")) {
-                              return false;
+              private val fileChooserLauncher = registerForActivityResult(
+                  ActivityResultContracts.StartActivityForResult()
+              ) { result ->
+                  val results: Array<Uri>? = if (result.resultCode == RESULT_OK) {
+                      val data = result.data
+                      when {
+                          data?.clipData != null -> {
+                              val count = data.clipData!!.itemCount
+                              Array(count) { i -> data.clipData!!.getItemAt(i).uri }
                           }
-                          try {
-                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                          } catch (Exception ignored) {
-                          }
-                          return true;
+                          data?.data != null -> arrayOf(data.data!!)
+                          else -> null
                       }
+                  } else {
+                      null
+                  }
+                  fileUploadCallback?.onReceiveValue(results)
+                  fileUploadCallback = null
+              }
 
-                      @Override
-                      public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                          if (request.isForMainFrame()) {
-                              progressBar.setVisibility(View.GONE);
-                          }
+              private val permissionLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestMultiplePermissions()
+              ) { }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  val toolbar = findViewById<Toolbar>(R.id.toolbar)
+                  setSupportActionBar(toolbar)
+
+                  progressBar = findViewById(R.id.progressBar)
+                  swipeRefresh = findViewById(R.id.swipeRefresh)
+                  webView = findViewById(R.id.webView)
+
+                  requestMediaPermissionsIfNeeded()
+                  setupWebView()
+                  setupSwipeRefresh()
+                  setupBackNavigation()
+
+                  if (savedInstanceState != null) {
+                      webView.restoreState(savedInstanceState)
+                  } else {
+                      webView.loadUrl(targetUrl)
+                  }
+              }
+
+              private fun requestMediaPermissionsIfNeeded() {
+                  val permissions = mutableListOf<String>()
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+                          permissions.add(Manifest.permission.READ_MEDIA_IMAGES)
                       }
-                  });
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
+                          permissions.add(Manifest.permission.READ_MEDIA_VIDEO)
+                      }
+                  } else {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                          permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+                      }
+                  }
+                  if (permissions.isNotEmpty()) {
+                      permissionLauncher.launch(permissions.toTypedArray())
+                  }
+              }
 
-                  webView.setWebChromeClient(new WebChromeClient() {
-                      @Override
-                      public void onProgressChanged(WebView view, int newProgress) {
-                          if (newProgress < 100) {
-                              progressBar.setVisibility(View.VISIBLE);
-                              progressBar.setProgress(newProgress);
+              private fun setupWebView() {
+                  val cookieManager = CookieManager.getInstance()
+                  cookieManager.setAcceptCookie(true)
+                  cookieManager.setAcceptThirdPartyCookies(webView, true)
+
+                  webView.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      allowFileAccess = true
+                      allowContentAccess = true
+                      loadWithOverviewMode = true
+                      useWideViewPort = true
+                      setSupportZoom(false)
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                      mediaPlaybackRequiresUserGesture = false
+                      cacheMode = WebSettings.LOAD_DEFAULT
+                      mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                      userAgentString = userAgentString.replace("; wv", "")
+                  }
+
+                  webView.addJavascriptInterface(BlobDownloaderInterface(this), "AndroidBlobDownloader")
+
+                  webView.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(
+                          view: WebView?,
+                          request: WebResourceRequest?
+                      ): Boolean {
+                          val uri = request?.url ?: return false
+                          val host = uri.host ?: return false
+
+                          return if (host.contains("telegram.org") || host.contains("t.me")) {
+                              false
                           } else {
-                              progressBar.setVisibility(View.GONE);
-                          }
-                      }
-
-                      @Override
-                      public boolean onShowFileChooser(
-                              WebView view,
-                              ValueCallback<Uri[]> callback,
-                              FileChooserParams fileChooserParams) {
-                          if (filePathCallback != null) {
-                              filePathCallback.onReceiveValue(null);
-                          }
-                          filePathCallback = callback;
-                          Intent intent = fileChooserParams.createIntent();
-                          intent.addCategory(Intent.CATEGORY_OPENABLE);
-                          try {
-                              startActivityForResult(
-                                      Intent.createChooser(intent, "Selecionar foto ou vídeo"),
-                                      FILE_CHOOSER_CODE);
-                          } catch (Exception e) {
-                              filePathCallback = null;
-                              return false;
-                          }
-                          return true;
-                      }
-                  });
-
-                  webView.setDownloadListener(new DownloadListener() {
-                      @Override
-                      public void onDownloadStart(
-                              String url,
-                              String userAgent,
-                              String contentDisposition,
-                              String mimetype,
-                              long contentLength) {
-                          try {
-                              DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                              request.setMimeType(mimetype);
-                              request.addRequestHeader("User-Agent", userAgent);
-                              request.setNotificationVisibility(
-                                      DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                              request.setDestinationInExternalPublicDir(
-                                      Environment.DIRECTORY_DOWNLOADS, "Telegram");
-                              DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                              if (dm != null) {
-                                  dm.enqueue(request);
-                                  Toast.makeText(MainActivity.this,
-                                          getString(R.string.download_started),
-                                          Toast.LENGTH_SHORT).show();
+                              try {
+                                  startActivity(Intent(Intent.ACTION_VIEW, uri))
+                              } catch (_: Exception) {
                               }
-                          } catch (Exception e) {
-                              Toast.makeText(MainActivity.this,
-                                      "Falha ao iniciar download",
-                                      Toast.LENGTH_SHORT).show();
+                              true
                           }
                       }
-                  });
 
-                  webView.loadUrl(TELEGRAM_URL);
-
-                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-                      @Override
-                      public void handleOnBackPressed() {
-                          if (webView.canGoBack()) {
-                              webView.goBack();
-                          } else {
-                              finish();
-                          }
+                      override fun onPageFinished(view: WebView?, url: String?) {
+                          super.onPageFinished(view, url)
+                          swipeRefresh.isRefreshing = false
+                          cookieManager.flush()
                       }
-                  });
-              }
-
-              @Override
-              public boolean onCreateOptionsMenu(Menu menu) {
-                  getMenuInflater().inflate(R.menu.main_menu, menu);
-                  return true;
-              }
-
-              @Override
-              public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-                  int id = item.getItemId();
-                  if (id == R.id.action_reload) {
-                      webView.reload();
-                      return true;
-                  } else if (id == R.id.action_clear_cache) {
-                      webView.clearCache(true);
-                      deleteDir(getCacheDir());
-                      Toast.makeText(this, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show();
-                      return true;
                   }
-                  return super.onOptionsItemSelected(item);
-              }
 
-              private boolean deleteDir(File dir) {
-                  if (dir != null && dir.isDirectory()) {
-                      String[] children = dir.list();
-                      if (children != null) {
-                          for (String child : children) {
-                              boolean success = deleteDir(new File(dir, child));
-                              if (!success) {
-                                  return false;
-                              }
-                          }
-                      }
-                      return dir.delete();
-                  } else if (dir != null && dir.isFile()) {
-                      return dir.delete();
-                  }
-                  return false;
-              }
-
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-                  if (requestCode == FILE_CHOOSER_CODE && filePathCallback != null) {
-                      Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-                      filePathCallback.onReceiveValue(results);
-                      filePathCallback = null;
-                  }
-              }
-          }
-          EOF
-
-      - name: Compilar APK Debug
-        run: gradle assembleDebug --no-daemon
-
-      - name: Enviar APK para Artefatos
-        uses: actions/upload-artifact@v4
-        with:
-          name: Telegram-Completo-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+                  webView.webChromeClient = object : WebChromeClient
